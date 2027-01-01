@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@theme {
+  --font-sans: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  --color-plum-950: #24103c; --color-plum-900: #341a52; --color-plum-800: #47256e;
+  --color-plum-700: #5b3090; --color-plum-600: #7040ae; --color-plum-400: #a582d4;
+  --color-plum-200: #dccbf1; --color-plum-100: #ede4f8; --color-plum-50: #f7f3fb;
+  --color-ink: #261b33; --color-muted: #6a5d7b; --color-line: #e2d9ec;
+}
+@layer base {
+  body { @apply bg-plum-50 text-ink antialiased; }
+  button, select, [role=button] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-plum-600); outline-offset: 2px; }
+  input[type=number] { appearance: textfield; }
+  table { font-variant-numeric: tabular-nums; }
+}
+@layer components {
+  .btn, .btn-main, .btn-soft, .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 min-h-11 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50; }
+  .btn-main { @apply bg-plum-700 text-white hover:bg-plum-800; }
+  .btn-soft { @apply bg-white text-plum-800 border border-line hover:bg-plum-100; }
+  .btn-danger { @apply bg-rose-700 text-white hover:bg-rose-800; }
+  .icon-btn { @apply inline-flex items-center justify-center size-10 rounded-lg text-muted hover:bg-plum-100 hover:text-plum-800; }
+  .field { @apply w-full rounded-lg border border-line bg-white px-3 min-h-11 text-base sm:text-sm focus:border-plum-600 focus:outline-none focus:ring-2 focus:ring-plum-200; }
+  .panel { @apply rounded-xl border border-line bg-white; }
+  .panel { position: relative; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply px-3 py-3 text-start font-medium text-muted bg-plum-50 border-b border-line whitespace-nowrap; }
+  .tbl td { @apply px-3 py-2 border-b border-line/70; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+}
+.print-only { display: none; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  body { background: #fff; }
+  .no-print { display: none !important; }
+  .print-only { display: block; }
+  .panel { border: 0; } .overflow-x-auto { overflow: visible; }
+  .tbl { font-size: 11px; } .tbl th, .tbl td { border: 1px solid #999; padding: 4px 6px; }
+  tr { break-inside: avoid; } thead { display: table-header-group; }
+}
