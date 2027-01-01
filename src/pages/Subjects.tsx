@@ -10,11 +10,11 @@ import { Progress } from './Dashboard'
 
 function Form({ s, deps, teachers, onClose, onDone }: { s?: Subject; deps: Department[]; teachers: Profile[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
-  const [v, set] = useState<SubjectInput>(s ? { id: s.id, name: s.name, department_id: s.department_id, stage: s.stage, academic_year: s.academic_year, term: s.term, units: s.units, max_coursework: s.max_coursework, max_coursework_p: s.max_coursework_p, max_final: s.max_final, max_final_p: s.max_final_p, teacher_id: s.teacher_id }
-    : { name: '', department_id: deps[0]?.id ?? '', stage: 1, academic_year: currentYear(), term: 1, units: 3, ...NO_PRACTICAL, teacher_id: null })
+  const [v, set] = useState<SubjectInput>(s ? { id: s.id, name: s.name, department_id: s.department_id, stage: s.stage, academic_year: s.academic_year, term: s.term, units: s.units, max_coursework: s.max_coursework, max_coursework_p: s.max_coursework_p, max_final: s.max_final, max_final_p: s.max_final_p, teacher_id: s.teacher_id, planned_hours: s.planned_hours }
+    : { name: '', department_id: deps[0]?.id ?? '', stage: 1, academic_year: currentYear(), term: 1, units: 3, ...NO_PRACTICAL, teacher_id: null, planned_hours: 45 })
   const up = (p: Partial<SubjectInput>) => set({ ...v, ...p }), locked = !!s && s.status !== 'draft'
   return <FormModal title={s ? 'تعديل مادة' : 'إضافة مادة'} wide onClose={onClose} onSave={async () => { await api.saveSubject({ ...v, name: v.name.trim() }); toast('حُفظت المادة'); onDone() }}>
-    {locked && <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">القائمة مُرسلة أو معتمدة، فلا يمكن تغيير سوى التدريسي. أعد فتحها لتعديل الباقي.</p>}
+    {locked && <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">القائمة مُرسلة أو معتمدة، فلا يمكن تغيير سوى التدريسي والساعات المقررة. أعد فتحها لتعديل الباقي.</p>}
     <fieldset disabled={locked} className="grid gap-4 sm:grid-cols-2 disabled:opacity-60">
       <Field label="اسم المادة"><input className="field" required value={v.name} onChange={e => up({ name: e.target.value })} /></Field>
       <Field label="القسم"><select className="field" required value={v.department_id} onChange={e => up({ department_id: e.target.value })}>{deps.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
@@ -25,6 +25,7 @@ function Form({ s, deps, teachers, onClose, onDone }: { s?: Subject; deps: Depar
       <div className="sm:col-span-2 rounded-lg border border-line bg-plum-50 p-3 text-sm"><label className="flex min-h-10 items-center gap-3 font-medium"><input type="checkbox" className="size-5 accent-plum-700" checked={v.max_final_p > 0} onChange={e => up(e.target.checked ? WITH_PRACTICAL : NO_PRACTICAL)} />المادة تحتوي على عملي</label>
         <p className="text-muted">{v.max_final_p > 0 ? `السعي: ${v.max_coursework} نظري + ${v.max_coursework_p} عملي · النهائي: ${v.max_final} نظري + ${v.max_final_p} عملي` : `السعي: ${v.max_coursework} · النهائي: ${v.max_final}`}</p></div>
     </fieldset>
+    <Field label="مجموع الساعات المقررة في الفصل" hint="تُحسب منها نسبة الغياب. مثال: 3 ساعات أسبوعياً × 15 أسبوعاً = 45"><input className="field" type="number" min="1" max="500" step="0.5" required value={v.planned_hours || ''} onChange={e => up({ planned_hours: +e.target.value })} /></Field>
     <Field label="التدريسي" hint="يرصد درجات هذه المادة فقط"><select className="field" value={v.teacher_id ?? ''} onChange={e => up({ teacher_id: e.target.value || null })}><option value="">غير محدد</option>{teachers.map(t => <option key={t.id} value={t.id}>{t.full_name || t.email}</option>)}</select></Field></FormModal>
 }
 

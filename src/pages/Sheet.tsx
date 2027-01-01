@@ -78,7 +78,7 @@ export default function Sheet() {
 
 function AddStudents({ id, have, onClose, onDone }: { id: string; have: Set<string>; onClose: () => void; onDone: () => void }) {
   const toast = useToast(), { busy, act } = useAction(), { data } = useLoad(() => api.students()), [pick, setPick] = useState(''), [q, setQ] = useState('')
-  const found = q.length > 1 ? (data ?? []).filter(s => !have.has(s.id) && (s.full_name.includes(q) || s.student_no.includes(latin(q)))).slice(0, 50) : []
+  const found = q.length > 1 ? (data ?? []).filter(s => s.status === 'active' && !have.has(s.id) && (s.full_name.includes(q) || s.student_no.includes(latin(q)))).slice(0, 50) : []
   return <FormModal title="إضافة طلبة إلى المادة" save="إضافة الطالب المحدد" ready={!!pick} onClose={onClose} onSave={async () => { await api.enroll(id, pick); toast('أُضيف الطالب'); onDone() }}>
     <button type="button" className="btn-main" disabled={busy} onClick={() => act(async () => { const n = await api.enrollStage(id); toast(n ? `أُضيف ${n} طالباً` : 'كل طلبة المرحلة مضافون'); onDone(); onClose() })}>{busy && <Spin />}إضافة كل طلبة القسم والمرحلة</button>
     <Field label="أو طالب واحد من أي مرحلة (تحميل أو عبور)"><input className="field" placeholder="اكتب الاسم أو الرقم" value={q} onChange={e => { setQ(e.target.value); setPick('') }} /></Field>

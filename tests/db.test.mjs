@@ -1,6 +1,6 @@
-// يشغّل schema.sql على PostgreSQL حقيقي (PGlite) ويتحقق من الصلاحيات: npm test
+// يشغّل ملفات supabase بالترتيب على PostgreSQL حقيقي (PGlite) ويتحقق من الصلاحيات: npm test
 import { PGlite } from '@electric-sql/pglite'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const db = new PGlite()
 await db.exec(`
@@ -9,7 +9,8 @@ await db.exec(`
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.uid', true), '')::uuid $$;`)
-await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'))
+const files = readdirSync(new URL('../supabase/', import.meta.url)).filter(f => f.endsWith('.sql')).sort()
+for (const f of files) await db.exec(readFileSync(new URL('../supabase/' + f, import.meta.url), 'utf8'))
 
 const id = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`
 const [ADMIN, T1, T2, NEW] = [1, 2, 3, 4].map(id)
@@ -109,6 +110,73 @@ await as(T1, `select set_subject_status('${P}','submitted')`)
 ok('practical submitted', (await as(T1, `select status from subjects where id='${P}'`))[0].status === 'submitted')
 await denied('practical mark on theory-only subject', T1, save(SUB, [{ student_id: S1, coursework: 20, coursework_p: 1, final: 20 }]))
 await denied('sum must be 100', ADMIN, `insert into subjects (name,department_id,stage,academic_year,term,max_coursework,max_final) values ('x','${DEP}',1,'2026-2027',1,40,50)`)
+
+// ---- الإصدار 2 ----
+const one = async (...a) => (await as(...a))[0]
+// الجدول
+await as(ADMIN, `insert into lectures (subject_id,day,start_time,end_time,room,teacher_id) values ('${P}',0,'08:30','10:30','ق1','${T1}')`)
+ok('other teacher sees timetable', (await as(T2, `select * from timetable('2026-2027',1)`)).length === 1)
+ok('inactive sees no timetable', (await as(NEW, `select * from timetable('2026-2027',1)`)).length === 0)
+await denied('anon timetable', null, `select * from timetable('2026-2027',1)`, 'anon')
+await denied('teacher cannot edit timetable', T1, `insert into lectures (subject_id,day,start_time,end_time) values ('${P}',1,'08:30','10:30')`)
+await denied('end before start', ADMIN, `insert into lectures (subject_id,day,start_time,end_time) values ('${P}',1,'10:30','08:30')`)
+// الغيابات: مادة 45 ساعة
+const sess = (o = {}) => { const v = { id: null, sub: SUB, kind: 'theory', date: '2026-10-01', hours: 2, g: '', abs: [{ student_id: S1 }], ...o }
+  return `select save_session(${v.id ? `'${v.id}'` : 'null'},'${v.sub}','${v.kind}','${v.date}',${v.hours},'${v.g}','${JSON.stringify(v.abs)}') id` }
+const lvl = async () => (await one(ADMIN, `select level l from absence_summary where subject_id='${SUB}' and student_id='${S1}'`))?.l ?? 0
+const a1 = (await one(T1, sess({ abs: [{ student_id: S1, excused: true }] }))).id
+ok('teacher cannot excuse', (await one(T1, `select excused e from absences`)).e === false)
+ok('4.4% no warning', await lvl() === 0)
+await denied('duplicate session', T1, sess())
+await denied('other teacher attendance', T2, sess({ date: '2026-10-02' }))
+await denied('future session', T1, sess({ date: '2099-01-01' }))
+await denied('direct absence insert', T1, `insert into absences values ('${a1}','${SUB}','${S2}',false)`)
+await denied('student not enrolled', T1, sess({ date: '2026-10-03', abs: [{ student_id: id(77) }] }))
+ok('other teacher reads none', (await as(T2, 'select * from absences')).length === 0 && (await as(T2, 'select * from absence_summary')).length === 0)
+await as(T1, sess({ date: '2026-10-08' })); ok('8.9% level 2', await lvl() === 2)
+await denied('teacher cannot warn', T1, `select issue_warning('${SUB}','${S1}',1)`)
+await denied('level not reached', ADMIN, `select issue_warning('${SUB}','${S1}',3)`)
+await as(ADMIN, `select issue_warning('${SUB}','${S1}',2)`)
+await denied('warning once', ADMIN, `select issue_warning('${SUB}','${S1}',2)`)
+await as(T1, sess({ date: '2026-10-15', hours: 1 })); ok('11.1% unexcused level 3', await lvl() === 3)
+await as(ADMIN, sess({ id: a1, abs: [{ student_id: S1, excused: true }] })); ok('excuse lowers level', await lvl() === 1)
+await as(T1, sess({ id: a1, abs: [{ student_id: S1 }] }))
+ok('teacher edit keeps excuse', (await one(ADMIN, `select excused e from absences where session_id='${a1}'`)).e === true)
+await as(ADMIN, sess({ date: '2026-10-22', hours: 3, abs: [{ student_id: S1, excused: true }] })); ok('17.8% total level 3', await lvl() === 3)
+await denied('cannot remove absent student', ADMIN, `update grades set coursework=null,final=null,absent=false where subject_id='${SUB}' and student_id='${S1}'; delete from grades where subject_id='${SUB}' and student_id='${S1}'`)
+await as(T1, `update settings set warn1=1`); ok('teacher cannot change limits', +(await one(ADMIN, 'select warn1 w from settings')).w === 5)
+await denied('bad limits', ADMIN, `update settings set warn1=50`)
+await as(ADMIN, `update settings set warn2=9`)
+await as(T1, `select delete_session('${a1}')`); ok('session deleted', (await as(ADMIN, `select 1 from sessions where id='${a1}'`)).length === 0)
+// الإحصائيات
+await as(ADMIN, `select set_subject_status('${P}','approved')`)
+await denied('approved locks attendance', T1, sess({ sub: P, date: '2026-11-01' }))
+const st = await as(ADMIN, `select * from grade_stats(array[50,60,70,80,90])`)
+ok('stats approved only', st.length === 1 && st[0].bucket === 5 && +st[0].total === 100 && st[0].n === 1)
+ok('stats scoped to teacher', (await as(T2, `select * from grade_stats(array[50,60])`)).length === 0)
+// الترحيل
+const prom = (stage, ids, y = '2026-2027') => `select promote_students('${DEP}',${stage},'${y}',array[${ids.map(i => `'${i}'`)}]::uuid[]) b`
+await denied('teacher cannot promote', T1, prom(1, [S1]))
+await denied('wrong stage', ADMIN, prom(2, [S1]))
+await denied('unknown student', ADMIN, prom(1, [S1, id(77)]))
+const b1 = (await one(ADMIN, prom(1, [S1]))).b
+const who = async (x) => one(ADMIN, `select stage, status from students where id='${x}'`)
+ok('promoted one only', (await who(S1)).stage === 2 && (await who(S2)).stage === 1)
+await denied('no double promotion', ADMIN, prom(2, [S1]))
+await denied('teacher cannot undo', T1, `select undo_promotion('${b1}')`)
+await as(ADMIN, `select undo_promotion('${b1}')`); ok('undo', (await who(S1)).stage === 1)
+await as(ADMIN, `update students set stage=4 where id='${S2}'`)
+const b2 = (await one(ADMIN, prom(4, [S2]))).b
+ok('graduated', (await who(S2)).status === 'graduated')
+await as(ADMIN, `update students set status='left' where id='${S2}'`)
+await denied('undo blocked after change', ADMIN, `select undo_promotion('${b2}')`)
+await as(ADMIN, `update students set stage=1 where id='${S2}'`)
+await as(ADMIN, `insert into subjects (id,name,department_id,stage,academic_year,term) values ('${id(34)}','فيزياء','${DEP}',1,'2026-2027',1)`)
+ok('enroll skips inactive students', (await one(ADMIN, `select enroll_stage('${id(34)}') n`)).n === 1)
+ok('teacher sees no promotions', (await as(T1, 'select * from promotions')).length === 0)
+ok('anon has nothing', (await db.query(`select count(*)::int n from pg_proc where pronamespace='public'::regnamespace and has_function_privilege('anon',oid,'execute')`)).rows[0].n === 0
+  && (await db.query(`select count(*)::int n from information_schema.role_table_grants where table_schema='public' and grantee='anon'`)).rows[0].n === 0)
+ok('rls everywhere', (await db.query(`select count(*)::int n from pg_class where relnamespace='public'::regnamespace and relkind='r' and not relrowsecurity`)).rows[0].n === 0)
 
 console.log(`${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

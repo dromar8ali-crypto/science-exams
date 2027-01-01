@@ -6,7 +6,7 @@ React + TypeScript + Vite + Tailwind CSS، وقاعدة البيانات وتس�
 
 ### 1) قاعدة البيانات (Supabase)
 1. أنشئ مشروعاً في https://supabase.com واحفظ كلمة مرور قاعدة البيانات عندك.
-2. افتح **SQL Editor**، الصق محتوى `supabase/schema.sql` كاملاً، واضغط **Run** مرة واحدة.
+2. افتح **SQL Editor**، الصق محتوى `supabase/001_schema.sql` واضغط **Run**، ثم كرّر ذلك مع `supabase/002_schedule_attendance_promotion.sql`. كل ملف يُشغّل مرة واحدة.
 3. من إعدادات **Authentication**، أوقف السماح بالتسجيل الذاتي (Allow new users to sign up).
 4. من **Authentication > Users > Add user** أنشئ حسابك ببريدك وكلمة مرور قوية، مع تفعيل Auto Confirm User.
 5. اجعل حسابك أول عضو لجنة: شغّل هذا في SQL Editor بعد تغيير البريد والاسم:
